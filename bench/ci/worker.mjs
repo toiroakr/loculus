@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
 import {readFileSync, writeFileSync, mkdtempSync, rmSync} from 'node:fs';
-import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {cpus, platform, arch} from 'node:os';
+import {cpus, platform, arch, tmpdir} from 'node:os';
 import {pathToFileURL} from 'node:url';
 import {median, orderedEntries} from './metrics.mjs';
 
@@ -24,9 +23,7 @@ function consume(value) {
   for (const key of Object.keys(value)) sum += consume(value[key]);
   return sum;
 }
-// A single process measured in sequence shows order-dependent slowdowns: the same Loculus cf-deploy case ran about 5x slower
-// (about 1300 ns instead of about 270 ns) whenever certain entries ran before it in the process, and ran at full speed when it ran
-// alone, with separate copies of the harness code (consume/batch) making no difference. Each entry therefore gets its own process.
+// Entries run in sequence in one process made results depend on earlier entries. Giving consume and the batch loop separate code per entry did not help, so each entry gets its own process.
 async function measureEntry(entry) {
   const output = {};
   const module = await import(pathToFileURL(entry.file));
@@ -69,7 +66,7 @@ if (entryKey !== undefined) {
     for (const [index, entry] of orderedEntries(manifest.entries, pass).entries()) {
       const partial = join(directory, `${index}.json`);
       const child = spawnSync(process.execPath, [process.argv[1], manifestFile, partial, passText, entry.key], {stdio: 'inherit'});
-      assert.equal(child.status, 0, `Benchmark entry ${entry.key} failed`);
+      assert.equal(child.status, 0, `Benchmark entry ${entry.key} failed (status=${child.status}, signal=${child.signal}, error=${child.error?.message})`);
       const result = JSON.parse(readFileSync(partial, 'utf8'));
       assert.equal(result.fingerprint, manifest.fingerprint);
       Object.assign(measurements, result.measurements);
