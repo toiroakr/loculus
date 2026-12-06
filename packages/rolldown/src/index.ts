@@ -555,7 +555,9 @@ export function loculusPlugin(opts: LoculusPluginOptions = {}): Plugin {
             let body='';
             if(array.opts.wrapScalar!==true)body+=`if(!Array.isArray(value)){${failure('Expected an array', 'invalid_type', { expected: 'array' }, typeIssue)}}`;
             body+='const inputs=Array.isArray(value)?value:[value];';
-            const fast=array.inner.literals?.values.some(value=>typeof value!=='string')?undefined:inlineElement(array.inner);
+            const inlined=array.inner.literals?.values.some(value=>typeof value!=='string')?undefined:inlineElement(array.inner);
+            // A failed inline length check falls back to the shared validator, which would invoke a user counter a second time.
+            const fast=inlined?.includes(`${countString}(`)?undefined:inlined;
             body+=fast
               ? `const output=[];let issues;for(let i=0;i<inputs.length;i++){done:{const raw=inputs[i];pass:{let value=raw;${fast}}const result=${validator}(raw);${collectIssues}}}if(issues)return {issues};`
               : `const output=[];let issues;for(let i=0;i<inputs.length;i++){const result=${validator}(inputs[i]);${collectIssues}}if(issues)return {issues};`;

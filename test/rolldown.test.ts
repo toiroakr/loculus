@@ -1136,6 +1136,18 @@ test('inline array output matches the ordinary result when the input reports a f
   assert.deepEqual(run(after),run(before));
 });
 
+test('inline array strings invoke a bounded length counter once, like the ordinary implementation', async () => {
+  const source=`import * as l from 'loculus';export const config=l.config;export const create=()=>l.array(l.string({min:1}));`;
+  const before=await bundle(source,false),after=await bundle(source);
+  const run=(built:typeof before)=>{
+    let calls=0;
+    built.exports.config({stringLength:()=>++calls===1?0:2});
+    try{return {result:built.exports.create()['~standard'].validate(['x']),calls};}
+    finally{built.exports.config({stringLength:undefined});}
+  };
+  assert.deepEqual(run(after),run(before));
+});
+
 test('generated unknown-key checks match runtime validators at every key count and mode', async () => {
   for (const count of [0, 1, 5, 8, 9, 12, 16, 17, 20]) {
     const keys = Array.from({ length: count }, (_, i) => `k${i}`);
