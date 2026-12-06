@@ -557,7 +557,7 @@ export function loculusPlugin(opts: LoculusPluginOptions = {}): Plugin {
             body+='const inputs=Array.isArray(value)?value:[value];';
             const fast=array.inner.literals?.values.some(value=>typeof value!=='string')?undefined:inlineElement(array.inner);
             body+=fast
-              ? `let output,issues,i=0,n;for(;i<(n=inputs.length);i++){if(i===0)output=new Array(n);done:{const raw=inputs[i];pass:{let value=raw;${fast}}const result=${validator}(raw);${collectIssues}}}if(issues)return {issues};output??=[];if(output.length!==i)output.length=i;`
+              ? `let output,issues,i=0,n;for(;i<(n=inputs.length);i++){if(i===0)output=[];done:{const raw=inputs[i];pass:{let value=raw;${fast}}const result=${validator}(raw);${collectIssues}}}if(issues)return {issues};output??=[];if(output.length!==i)output.length=i;`
               : `const output=[];let issues;for(let i=0;i<inputs.length;i++){const result=${validator}(inputs[i]);${collectIssues}}if(issues)return {issues};`;
             if(array.opts.min!==undefined)body+=`if(inputs.length<${emit(array.opts.min)}){${failure(`Expected at least ${array.opts.min} items`, 'too_small', { origin: 'array', min: array.opts.min, inclusive: true })}}`;
             if(array.opts.max!==undefined)body+=`if(inputs.length>${emit(array.opts.max)}){${failure(`Expected at most ${array.opts.max} items`, 'too_big', { origin: 'array', max: array.opts.max, inclusive: true })}}`;

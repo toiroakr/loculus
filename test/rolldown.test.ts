@@ -1093,7 +1093,7 @@ test('scalar array elements are validated inline and match the ordinary implemen
   ];
   const source=`import * as l from 'loculus';export const factories=[${expressions.map(x=>`()=>${x}`).join(',')}];`;
   const before=await bundle(source,false),after=await bundle(source);
-  assert.match(after.transformed,/output=new Array\(n\)/);
+  assert.match(after.transformed,/let output,issues,i=0,n;/);
   const sparse=new Array(3);sparse[1]='a';
   const inputs:unknown[]=[
     undefined,null,[],'a',['a'],['a','b','c'],['a','z'],['z','a','y'],[''],[' x '],['1','2'],[1,'bad',null],[true,'0',null,undefined],
@@ -1121,6 +1121,16 @@ test('inline array output matches the ordinary result when the input shrinks whi
   const run=(built:typeof before)=>{
     const raw=['a','b','c','a'];
     const input=new Proxy(raw,{get(target,key,receiver){if(key==='0')target.length=2;return Reflect.get(target,key,receiver);}});
+    return built.exports.create()['~standard'].validate(input);
+  };
+  assert.deepEqual(run(after),run(before));
+});
+
+test('inline array output matches the ordinary result when the input reports a fractional length', async () => {
+  const source=`import * as l from 'loculus';export const create=()=>l.array(l.literal(['a','b','c'] as const));`;
+  const before=await bundle(source,false),after=await bundle(source);
+  const run=(built:typeof before)=>{
+    const input=new Proxy(['a','b','c'],{get(target,key,receiver){return key==='length'?2.5:Reflect.get(target,key,receiver);}});
     return built.exports.create()['~standard'].validate(input);
   };
   assert.deepEqual(run(after),run(before));
