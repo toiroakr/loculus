@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.3
+
+### Patch Changes
+
+- 466ecc4: Skip string length counting when `value.length` already decides a min/max bound, and let the Rolldown plugin inline scalar array element checks.
+- Updated dependencies [cba1d0f]
+- Updated dependencies [466ecc4]
+  - loculus@0.4.3
+
 ## 0.3.2
 
 ### Patch Changes

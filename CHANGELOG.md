@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.3
+
+### Patch Changes
+
+- cba1d0f: Restore schema construction speed for constrained strings, numbers and arrays by building the meta option objects with plain assignments instead of conditional spreads.
+- 466ecc4: Skip string length counting when `value.length` already decides a min/max bound, and let the Rolldown plugin inline scalar array element checks.
+
 ## 0.4.2
 
 ### Patch Changes
