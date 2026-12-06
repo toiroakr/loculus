@@ -5,7 +5,7 @@ import * as v from "valibot";
 import {z} from "zod";
 import {type} from "arktype";
 import {isDeepStrictEqual} from "node:util";
-import { profiles, prelude, type Profile } from "../bench/fixtures/schemas.mjs";
+import { profiles, prelude, type Profile } from "../bench/fixtures/index.mjs";
 
 test("invalid ISO calendar input returns issues instead of throwing RangeError", () => {
   const schema = l.date();
@@ -86,7 +86,7 @@ test("representative API profiles match at least one equivalent peer configurati
 
 test("ArkType compositions accept, reject and output exactly like Loculus on every probe", () => {
   const covered = profiles.filter(profile => profile.expressions[3]);
-  assert.ok(covered.length >= 12);
+  assert.equal(covered.length, 27);
   for (const profile of covered) {
     const create = (expression: string) => new Function("l", "type", prelude + "\nreturn " + expression) as
       (library: typeof l, arktype: typeof type) => l.AnySchema;

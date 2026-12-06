@@ -22,7 +22,7 @@ const integer = (min, max) => [
   `l.number({integer:true,gte:${min}${max === undefined ? '' : ',lte:' + max},optional:true})`,
   `z.union([z.string().regex(decimal).transform(Number),z.number()]).pipe(z.number().int().gte(${min})${max === undefined ? '' : '.lte(' + max + ')'}).optional()`,
   `v.optional(v.pipe(v.union([v.pipe(v.string(),v.regex(decimal),v.transform(Number)),v.number()]),v.finite(),v.safeInteger(),v.minValue(${min})${max === undefined ? '' : ',v.maxValue(' + max + ')'}))`,
-  `${akDecimal}.to('${max === undefined ? 'number.integer>=' + min : min + '<=number.integer<=' + max}').or('undefined')`, '?',
+  `${akDecimal}.to('${min + '<=number.integer<=' + (max ?? 9007199254740991)}').or('undefined')`, '?',
 ];
 const enumeration = values => [
   `l.enum(${JSON.stringify(values)},{optional:true})`,
@@ -119,7 +119,7 @@ export const profiles = commands.flatMap(command => ['sparse', 'full'].map((dens
     referencePackage: command.id.startsWith('cf-') ? 'cf@' + reference.version : undefined, badKey: command.badKey,
     accessed: '2026-10-12', argv: command.argv[index], expressions: shape(command.fields),
     valid, expectedValid: valid.map(value => expected(command, value)), invalid,
-    probes: [...valid, ...invalid, { ...input, extra: 'strip' }, { ...input, [command.badKey]: undefined }, {}],
+    probes: [...valid, ...invalid, { ...input, extra: 'strip' }, { ...input, [command.badKey]: undefined }, {}, ...command.fields.filter(([, expressions]) => expressions[0].startsWith('l.number(')).map(([key]) => ({ ...input, [key]: '9007199254740993' }))],
     note: 'Selected option model, validated after argv parsing. CamelCase keys, raw numeric strings, native boolean flags and scalar/repeated string arrays. CF fields come from the pinned cf package command metadata, plus mode/zone selectors. Missing configuration-dependent values remain absent. Defaults are taken from command metadata. DNS page/per-page follow the published number type without adding integer/range constraints. No command execution, config lookup, date/path/ref/zone resolution or cross-option rules.',
   };
 }));
