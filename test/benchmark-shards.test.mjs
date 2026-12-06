@@ -12,12 +12,12 @@ function fixture(t) {
   t.after(() => rmSync(dir, {recursive: true, force: true}));
   const write = (name, value) => writeFileSync(join(dir, name), JSON.stringify(value));
   const read = name => JSON.parse(readFileSync(join(dir, name), 'utf8'));
-  const libraries = ['loculus', 'generated', 'zod', 'valibot'];
+  const libraries = ['loculus', 'generated', 'zod', 'valibot', 'arktype'];
   write('prepared.json', {
     completed: false, fingerprint: 'fixture', environment: {node: 'v24', bun: '1.4.3', platform: 'linux', arch: 'x64'},
     protocol: {processes: 5, rounds: 2, modes: ['valid']},
     cases: [{id: 'scalar-string-basic', group: 'scalars', bundle: Object.fromEntries(libraries.map(library => [library, {bytes: 100, gzipBytes: 50}])), runtime: {node: Object.fromEntries(libraries.map(library => [library, {}])), bun: Object.fromEntries(libraries.map(library => [library, {}]))}}],
-    types: Object.fromEntries(['loculus', 'zod', 'valibot'].map(library => [library, [{wallMs: 10, checkSeconds: 0.01, instantiations: 100, memoryKiB: 1000}]])),
+    types: Object.fromEntries(['loculus', 'zod', 'valibot', 'arktype'].map(library => [library, [{wallMs: 10, checkSeconds: 0.01, instantiations: 100, memoryKiB: 1000}]])),
   });
   for (const runtime of ['node', 'bun']) for (let pass = 0; pass < 5; pass++) write(`${runtime}-${pass}.json`, {
     fingerprint: 'fixture', pass,
@@ -36,7 +36,7 @@ test('all ten shards retain five samples per runtime and use the process median'
     assert.deepEqual(report.workers[runtime].map(worker => worker.cpu), ['cpu-0', 'cpu-1', 'cpu-2', 'cpu-3', 'cpu-4']);
     assert.ok(Math.abs(read(`metrics-${runtime}.json`).metrics[0].value - 3) < 1e-10);
   }
-  assert.ok(readFileSync(join(dir, 'summary.md'), 'utf8').includes('| scalar-string-basic | valid | 3.0 | 3.0 | 3.0 | 3.0 |'));
+  assert.ok(readFileSync(join(dir, 'summary.md'), 'utf8').includes('| scalar-string-basic | valid | 3.0 | 3.0 | 3.0 | 3.0 | 3.0 |'));
   assert.deepEqual(collect(dir), report);
 });
 
@@ -78,6 +78,6 @@ test('preparing another run removes old shards and published reports before coll
   });
   for (const name of staleFiles) assert.equal(existsSync(join(dir, name)), false, `${name} survives preparation`);
   assert.equal(JSON.parse(readFileSync(join(dir, 'prepared.json'), 'utf8')).completed, false);
-  assert.equal(JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')).entries.length, 48);
+  assert.equal(JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8')).entries.length, 60);
   assert.throws(() => collect(dir), /ENOENT/);
 });

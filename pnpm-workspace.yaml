@@ -9,3 +9,8 @@ linkWorkspacePackages: true
 
 lockfile:
   format: v13
+
+# The benchmark compares against arktype 3, while @hookform/resolvers still declares an optional arktype 2 peer that the react-hook-form example never uses.
+peerDependencyRules:
+  allowedVersions:
+    "@hookform/resolvers>arktype": "3"

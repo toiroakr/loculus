@@ -6,7 +6,8 @@ const iso=(value)=>/^\\d{4}-\\d{2}-\\d{2}(?:T.*)?$/.test(value)&&Number.isFinite
 const number=['l.number()',"z.union([z.string().regex(decimal).transform(Number),z.number()]).pipe(z.number())","v.pipe(v.union([v.pipe(v.string(),v.regex(decimal),v.transform(Number)),v.number()]),v.finite())"];
 const boolean=['l.boolean()',"z.union([z.boolean(),z.enum(['true','false','1','0']).transform(x=>x==='true'||x==='1')])","v.union([v.boolean(),v.pipe(v.picklist(['true','false','1','0']),v.transform(x=>x==='true'||x==='1'))])"];
 const date=['l.date()',"z.string().refine(iso).transform(x=>new Date(x))","v.pipe(v.string(),v.check(iso),v.transform(x=>new Date(x)))"];
-const fieldObject=(expressions)=>expressions.map((e,i)=>`${['l','z','v'][i]}.object({value:${e}})`);
+const akObject=(fields,unknownKeys='reject')=>`type({'+':'${unknownKeys}',${fields}})`;
+const fieldObject=(expressions)=>expressions.map((e,i)=>i<3?`${['l','z','v'][i]}.object({value:${e}})`:akObject('value:'+e));
 export const profiles=[];
 const add=(id,feature,expressions,valid,invalid,probes=[],config={})=>profiles.push({id,feature,expressions,valid,invalid,probes:[...valid,...invalid,...probes],...config});
 const field=(id,feature,expressions,valid,invalid,probes=[],config={})=>add(id,feature,fieldObject(expressions),valid.map(value=>({value})),invalid.map(value=>({value})),probes.map(value=>({value})),config);
@@ -71,7 +72,28 @@ add('intersection','intersection',["l.intersection(l.object({a:l.string()}),l.ob
 for(const format of ['url','form'])add('entries-'+format,'fromEntries / '+format,["l.object({search:l.string(),tag:l.array(l.string(),{wrapScalar:true,optional:true})})","z.object({search:z.string(),tag:z.union([z.array(z.string()),z.string().transform(x=>[x])]).optional()})","v.object({search:v.string(),tag:v.optional(v.union([v.array(v.string()),v.pipe(v.string(),v.transform(x=>[x]))]))})"],[{search:'hello',tag:['a','b']},{search:'hello',tag:'a'}],[{tag:['a','b']}],[],{format});
 for(const method of ['safeParse','parse'])add('entry-'+method,method,["l.object({name:l.string()})","z.object({name:z.string()})","v.object({name:v.string()})"],[{name:'hello'}],[{name:42}],[],{method});
 for(const count of [0,1,100])add('width-'+count,'object width',Array.from({length:3},(_,i)=>`${['l','z','v'][i]}.object({${Array.from({length:count},(_,k)=>`f${k}:${['l.string()','z.string()','v.string()'][i]}`).join(',')}})`),[Object.fromEntries(Array.from({length:count},(_,k)=>['f'+k,'hello']))],count?[{}]:[null]);
-for(const p of [...profiles]){if(!p.expressions.every(e=>/^[lzv]\.object\(\{value:.*\}\)$/s.test(e)))continue;profiles.push({...p,id:'scalar-'+p.id,feature:p.feature+' / standalone field',expressions:p.expressions.map(e=>e.match(/^[lzv]\.object\(\{value:(.*)\}\)$/s)[1]),valid:p.valid.map(x=>x.value),invalid:p.invalid.map(x=>x.value),probes:p.probes.map(x=>x.value)});}
+// ArkType decimal strings and booleans are composed from explicit morphs: its built-in string.numeric.parse accepts a different grammar than Loculus.
+const akNumber="type(decimal).pipe(x=>Number(x)).or('number')";
+const akBoolean="type('boolean').or(type(\"'true'|'false'|'1'|'0'\").pipe(x=>x==='true'||x==='1'))";
+const akStringArray="type('string[]').or(type('string').pipe(x=>[x]))";
+// Presence defaults cannot be a per-key default: ArkType rejects an explicit undefined there, so the object is normalized after validation.
+const akPresenceBoth="type({'+':'reject','value?':'string|null|undefined'}).pipe(x=>({value:x.value===undefined?'U':x.value===null?'N':x.value}))";
+const arktype={
+ 'string-basic':"type('string')",
+ 'string-trim':"type('string.trim').to('2<=string<=6')",
+ 'number-inclusive':`${akNumber}.to('1<=number.integer<=100')`,
+ 'boolean':akBoolean,
+ 'array-strict':"type('string[]')",
+ 'array-wrap':akStringArray,
+};
+for(const profile of profiles){
+ if(arktype[profile.id])profile.expressions.push(akObject('value:'+arktype[profile.id]));
+ if(profile.id==='presence-target-both'){profile.expressions.push(akPresenceBoth);profile.akScalar="type('string').or(type('null').pipe(()=>'N')).or(type('undefined').pipe(()=>'U'))";}
+ if(profile.id==='object-strict')profile.expressions.push(akObject('name:"string"'));
+ if(profile.id==='object-passthrough')profile.expressions.push(akObject('name:"string"','ignore'));
+}
+const akField=/^type\(\{'\+':'reject',value:(.*)\}\)$/s;
+for(const p of [...profiles]){if(!p.expressions.slice(0,3).every(e=>/^[lzv]\.object\(\{value:.*\}\)$/s.test(e)))continue;profiles.push({...p,id:'scalar-'+p.id,feature:p.feature+' / standalone field',expressions:[...p.expressions.slice(0,3).map(e=>e.match(/^[lzv]\.object\(\{value:(.*)\}\)$/s)[1]),...(p.expressions[3]?[p.akScalar??p.expressions[3].match(akField)[1]]:[])],valid:p.valid.map(x=>x.value),invalid:p.invalid.map(x=>x.value),probes:p.probes.map(x=>x.value)});}
 for(const profile of profiles){
  if(profile.id==='intersection')profile.expressions[0]="l.intersection(l.object({a:l.string()},{unknownKeys:'strip'}),l.object({b:l.string()},{unknownKeys:'strip'}))";
  if(!['object-strip','intersection'].includes(profile.id)){

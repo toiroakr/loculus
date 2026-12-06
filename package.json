@@ -69,6 +69,7 @@
     "@types/node": "^25.0.0",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "arktype": "^3.0.2",
     "entities": "^8.1.0",
     "esbuild": "^0.28.2",
     "pkg-pr-new": "0.0.91",

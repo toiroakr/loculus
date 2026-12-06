@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import * as l from "../src/index.js";
 import * as v from "valibot";
 import {z} from "zod";
+import {type} from "arktype";
 import {isDeepStrictEqual} from "node:util";
-import { profiles, prelude, type Profile } from "../bench/fixtures/schemas.mjs";
+import { profiles, prelude, type Profile } from "../bench/fixtures/index.mjs";
 
 test("invalid ISO calendar input returns issues instead of throwing RangeError", () => {
   const schema = l.date();
@@ -61,7 +62,7 @@ test("representative API profiles match at least one equivalent peer configurati
     const create = new Function("l", prelude + "\nreturn " + profile.expressions[0]) as
       (library: typeof l) => l.AnySchema;
     const current = create(l);
-    const peers = profile.expressions.slice(1).map(expression => new Function("z", "v", prelude + "\nreturn " + expression)(z, v));
+    const peers = profile.expressions.slice(1, 3).map(expression => new Function("z", "v", prelude + "\nreturn " + expression)(z, v));
     const variants = [current];
     for (const input of profile.probes) {
       const normalized = inputFor(profile, input);
@@ -79,6 +80,24 @@ test("representative API profiles match at least one equivalent peer configurati
           assert.deepEqual(l.parse(schema, normalized), actual.value, profile.id);
         }
       }
+    }
+  }
+});
+
+test("ArkType compositions accept, reject and output exactly like Loculus on every probe", () => {
+  const covered = profiles.filter(profile => profile.expressions[3]);
+  assert.equal(covered.length, 27);
+  for (const profile of covered) {
+    const create = (expression: string) => new Function("l", "type", prelude + "\nreturn " + expression) as
+      (library: typeof l, arktype: typeof type) => l.AnySchema;
+    const current = create(profile.expressions[0]!)(l, type);
+    const peer = create(profile.expressions[3]!)(l, type);
+    for (const input of profile.probes) {
+      const normalized = inputFor(profile, input);
+      const expected = current["~standard"].validate(normalized) as {issues?: unknown; value?: unknown};
+      const actual = peer["~standard"].validate(normalized) as {issues?: unknown; value?: unknown};
+      assert.equal(!!actual.issues, !!expected.issues, profile.id);
+      if (!expected.issues) assert.deepEqual(actual.value, expected.value, profile.id);
     }
   }
 });

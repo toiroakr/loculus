@@ -9,6 +9,7 @@ export interface Profile {
   method?: "parse" | "safeParse";
   nativeValibot?: boolean;
   note?: string;
+  akScalar?: string;
 }
 export const profiles: readonly Profile[];
 export const prelude: string;

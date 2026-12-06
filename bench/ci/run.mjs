@@ -33,7 +33,7 @@ mkdirSync(dir, {recursive: true});
 const json = (file, value) => writeFileSync(file, JSON.stringify(value, null, 2) + '\n');
 const hash = value => createHash('sha256').update(value).digest('hex');
 const literal = value => inspect(value, {depth: null, compact: true, breakLength: Infinity, maxArrayLength: null, maxStringLength: null});
-const versions = Object.fromEntries(['zod', 'valibot', 'rolldown', 'typescript'].map(name => [name, JSON.parse(readFileSync(`node_modules/${name}/package.json`, 'utf8')).version]));
+const versions = Object.fromEntries(['zod', 'valibot', 'arktype', 'rolldown', 'typescript'].map(name => [name, JSON.parse(readFileSync(`node_modules/${name}/package.json`, 'utf8')).version]));
 const bun = process.env.BUN_BIN ?? 'bun';
 const runtimes = {node: process.execPath, bun};
 const sourceHashes = Object.fromEntries(['src/index.ts', 'packages/rolldown/src/index.ts', 'dist/index.js', 'dist/index.d.ts'].map(file => [file, hash(readFileSync(file))]));
@@ -42,7 +42,8 @@ const harnessHashes = Object.fromEntries(['bench/ci/run.mjs', 'bench/ci/worker.m
 const fingerprint = hash(literal({protocol, profiles, prelude, versions, harnessHashes, node: environment.node, bun: environment.bun})).slice(0, 12);
 const report = {completed: false, environment, protocol, fingerprint, sourceHashes, harnessHashes, cases: [], types: {}};
 const entries = [];
-const imports = {loculus: "import * as l from 'loculus';", generated: "import * as l from 'loculus';", zod: "import {z} from 'zod';", valibot: "import * as v from 'valibot';"};
+const imports = {loculus: "import * as l from 'loculus';", generated: "import * as l from 'loculus';", zod: "import {z} from 'zod';", valibot: "import * as v from 'valibot';", arktype: "import {type} from 'arktype';"};
+const expressionIndex = {loculus: 0, generated: 0, zod: 1, valibot: 2, arktype: 3};
 async function bundle(source, library, filename) {
   const entry = resolve(dir, filename + '.ts');
   const build = await rolldown({input: entry, platform: 'browser', plugins: [
@@ -55,7 +56,8 @@ for (const profile of profiles) {
   const item = {id: profile.id, group: selection[profile.id], bundle: {}, runtime: {node: {}, bun: {}}};
   const peers = {};
   for (const [library, imported] of Object.entries(imports)) {
-    const expression = profile.expressions[library === 'zod' ? 1 : library === 'valibot' ? 2 : 0];
+    const expression = profile.expressions[expressionIndex[library]];
+    assert.ok(expression, `${profile.id}/${library} expression`);
     const source = `${imported}\n${prelude}\nexport const createSchema=()=>${expression};\nexport const schema=createSchema();\n`;
     const file = resolve(dir, `${profile.id}-${library}.mjs`);
     const code = await bundle(source + `export const good=${literal(profile.valid)};export const bad=${literal(profile.invalid)};`, library, profile.id + '-' + library);
@@ -75,27 +77,30 @@ for (const profile of profiles) {
   assert.deepEqual(peers.generated, peers.loculus, profile.id + '/generated parity');
   for (let i = 0; i < peers.loculus.length; i++) {
     const actual = peers.loculus[i];
+    const arktype = peers.arktype[i];
+    assert.ok(actual.issues ? !!arktype.issues : !arktype.issues && isDeepStrictEqual(actual.value, arktype.value), `${profile.id}/probe ${i} arktype`);
     assert.ok([peers.zod[i], peers.valibot[i]].some(peer => actual.issues ? !!peer.issues : !peer.issues && isDeepStrictEqual(actual.value, peer.value)), `${profile.id}/probe ${i}`);
   }
   report.cases.push(item);
 }
 const manifest = dir + '/manifest.json';
 json(manifest, {protocol, entries, fingerprint, environment});
-for (const [index, library] of ['loculus', 'zod', 'valibot'].entries()) {
+const typeLibraries = ['loculus', 'zod', 'valibot', 'arktype'];
+for (const [index, library] of typeLibraries.entries()) {
   let source = (library === 'loculus' ? "import * as l from '../../../dist/index.js';" : imports[library]) + '\n' + prelude.replace('(value)=>', '(value:string)=>') + '\n';
   const ordinary = await import(pathToFileURL(resolve('dist/index.js')));
   for (let copy = 0; copy < protocol.typeCopies; copy++) for (const profile of profiles) {
     const id = profile.id.replaceAll('-', '_') + '_' + copy;
     const out = new Function('l', prelude + '\nreturn ' + profile.expressions[0])(ordinary)['~standard'].validate(profile.valid[0]).value;
-    source += `export const ${id}=${profile.expressions[index]};export type I_${id}=${['l.Input', 'z.input', 'v.InferInput'][index]}<typeof ${id}>;export type O_${id}=${['l.Output', 'z.output', 'v.InferOutput'][index]}<typeof ${id}>;export const input_${id}:I_${id}=${literal(profile.valid[0])};export const value_${id}:O_${id}=${literal(out)};\n`;
+    source += `export const ${id}=${profile.expressions[index]};export type I_${id}=${library === 'arktype' ? `typeof ${id}.inferIn` : `${['l.Input', 'z.input', 'v.InferInput'][index]}<typeof ${id}>`};export type O_${id}=${library === 'arktype' ? `typeof ${id}.infer` : `${['l.Output', 'z.output', 'v.InferOutput'][index]}<typeof ${id}>`};export const input_${id}:I_${id}=${literal(profile.valid[0])};export const value_${id}:O_${id}=${literal(out)};\n`;
   }
   const path = `${dir}/types-${library}.ts`;
   writeFileSync(path, source);
   json(path + '.json', {compilerOptions: {strict: true, skipLibCheck: true, noEmit: true, types: [], target: 'ES2022', module: 'NodeNext', moduleResolution: 'NodeNext'}, files: [path]});
   report.types[library] = [];
 }
-for (let pass = 0; pass < protocol.typePasses; pass++) for (let offset = 0; offset < 3; offset++) {
-  const library = ['loculus', 'zod', 'valibot'][(offset + pass) % 3];
+for (let pass = 0; pass < protocol.typePasses; pass++) for (let offset = 0; offset < typeLibraries.length; offset++) {
+  const library = typeLibraries[(offset + pass) % typeLibraries.length];
   const start = performance.now();
   const diagnostics = execFileSync(resolve('node_modules/.bin/tsc'), ['-p', `${dir}/types-${library}.ts.json`, '--extendedDiagnostics'], {encoding: 'utf8', timeout: 90000});
   writeFileSync(`${dir}/diagnostics-${library}-${pass}.txt`, diagnostics);
