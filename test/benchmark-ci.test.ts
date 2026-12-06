@@ -6,7 +6,7 @@ test("octocov tracks only Loculus latency with equal case weights", () => {
   const samples = (values: number[]) => values.map(median => ({median}));
   const measured = (left: number[], right: number[]) => ({node: {
     loculus: {valid: samples(left)}, generated: {valid: samples(right)},
-    zod: {valid: samples(right)}, valibot: {valid: samples(right)},
+    zod: {valid: samples(right)}, valibot: {valid: samples(right)}, arktype: {valid: samples(right)},
   }});
   const report = {protocol: {modes: ["valid"]}, cases: [
     {group: "scalars", runtime: measured([1, 2, 100], [100, 1, 2])},
@@ -33,9 +33,9 @@ test("benchmark aggregates reject missing and invalid observations", () => {
 });
 
 test("benchmark passes rotate both cases and peer order without dropping measurements", () => {
-  const entries = ["a", "b"].flatMap(id => ["loculus", "generated", "zod", "valibot"].map(library => ({id, library})));
+  const entries = ["a", "b"].flatMap(id => ["loculus", "generated", "zod", "valibot", "arktype"].map(library => ({id, library})));
   const second = orderedEntries(entries, 1);
-  assert.deepEqual(second.map(entry => entry.id), ["b", "b", "b", "b", "a", "a", "a", "a"]);
-  assert.deepEqual(second.slice(0, 4).map(entry => entry.library), ["generated", "zod", "valibot", "loculus"]);
+  assert.deepEqual(second.map(entry => entry.id), ["b", "b", "b", "b", "b", "a", "a", "a", "a", "a"]);
+  assert.deepEqual(second.slice(0, 5).map(entry => entry.library), ["generated", "zod", "valibot", "arktype", "loculus"]);
   for (let pass = 0; pass < 5; pass++) assert.deepEqual(new Set(orderedEntries(entries, pass)), new Set(entries));
 });

@@ -29,7 +29,7 @@ const cells = [];
 for (const jitless of [false, true]) {
   z.config({jitless});
   for (const profile of profiles) {
-    const schemas = profile.expressions.map(expression => new Function('l', 'z', 'v', prelude + '\nreturn ' + expression)(l, z, v));
+    const schemas = profile.expressions.slice(0, 3).map(expression => new Function('l', 'z', 'v', prelude + '\nreturn ' + expression)(l, z, v));
     for (const [index, raw] of profile.probes.entries()) {
       const input = inputFor(profile, raw);
       const results = schemas.map(schema => run(schema, input));

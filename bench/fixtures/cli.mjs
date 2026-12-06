@@ -1,34 +1,43 @@
 import { readFileSync } from 'node:fs';
 
 const prefixes = ['l', 'z', 'v'];
-const string = ['l.string({optional:true})', 'z.string().optional()', 'v.optional(v.string())'];
-const requiredString = ['l.string()', 'z.string()', 'v.string()'];
+const akDecimal = "type(decimal).pipe(x=>Number(x)).or('number')";
+const akBoolean = "type('boolean').or(type(\"'true'|'false'|'1'|'0'\").pipe(x=>x==='true'||x==='1'))";
+// The fifth element is the ArkType key suffix: a default applies only to a missing key, so defaulted fields also map an explicit undefined to the default.
+const string = ['l.string({optional:true})', 'z.string().optional()', 'v.optional(v.string())', "type('string|undefined')", '?'];
+const requiredString = ['l.string()', 'z.string()', 'v.string()', "type('string')", ''];
 const boolean = [
   'l.boolean({optional:true})',
   "z.union([z.boolean(),z.enum(['true','false','1','0']).transform(x=>x==='true'||x==='1')]).optional()",
   "v.optional(v.union([v.boolean(),v.pipe(v.picklist(['true','false','1','0']),v.transform(x=>x==='true'||x==='1'))]))",
+  akBoolean + ".or('undefined')", '?',
 ];
 const strings = [
   'l.array(l.string(),{wrapScalar:true,optional:true})',
   'z.union([z.array(z.string()),z.string().transform(x=>[x])]).optional()',
   'v.optional(v.union([v.array(v.string()),v.pipe(v.string(),v.transform(x=>[x]))]))',
+  "type('string[]').or(type('string').pipe(x=>[x])).or('undefined')", '?',
 ];
 const integer = (min, max) => [
   `l.number({integer:true,gte:${min}${max === undefined ? '' : ',lte:' + max},optional:true})`,
   `z.union([z.string().regex(decimal).transform(Number),z.number()]).pipe(z.number().int().gte(${min})${max === undefined ? '' : '.lte(' + max + ')'}).optional()`,
   `v.optional(v.pipe(v.union([v.pipe(v.string(),v.regex(decimal),v.transform(Number)),v.number()]),v.finite(),v.safeInteger(),v.minValue(${min})${max === undefined ? '' : ',v.maxValue(' + max + ')'}))`,
+  `${akDecimal}.to('${max === undefined ? 'number.integer>=' + min : min + '<=number.integer<=' + max}').or('undefined')`, '?',
 ];
 const enumeration = values => [
   `l.enum(${JSON.stringify(values)},{optional:true})`,
   `z.enum(${JSON.stringify(values)}).optional()`,
   `v.optional(v.picklist(${JSON.stringify(values)}))`,
+  `type.enumerated(${values.map(value => JSON.stringify(value)).join(',')}).or('undefined')`, '?',
 ];
 const flagDefault = fallback => [
   `l.boolean({default:${fallback}})`,
   boolean[1].replace('.optional()', `.default(${fallback})`),
   boolean[2].replace(/\)$/, `,${fallback})`),
+  akBoolean + `.or(type('undefined').pipe(()=>${fallback})).default(${fallback})`, '',
 ];
-const shape = entries => prefixes.map((prefix, i) => `${prefix}.${i === 0 ? 'object' : 'strictObject'}({${entries.map(([name, expressions]) => name + ':' + expressions[i]).join(',')}})`);
+const shape = entries => [...prefixes.map((prefix, i) => `${prefix}.${i === 0 ? 'object' : 'strictObject'}({${entries.map(([name, expressions]) => name + ':' + expressions[i]).join(',')}})`),
+  `type({'+':'reject',${entries.map(([name, expressions]) => `'${name}${expressions[4]}':${expressions[3]}`).join(',')}})`];
 const stringFields = names => names.map(name => [name, string]);
 const booleanFields = names => names.map(name => [name, boolean]);
 const reference = JSON.parse(readFileSync(new URL('./cf-reference.json', import.meta.url)));
@@ -37,6 +46,7 @@ const decimalNumber = [
   'l.number({optional:true})',
   'z.union([z.string().regex(decimal).transform(Number),z.number()]).pipe(z.number()).optional()',
   'v.optional(v.pipe(v.union([v.pipe(v.string(),v.regex(decimal),v.transform(Number)),v.number()]),v.finite()))',
+  akDecimal + ".to('number').or('undefined')", '?',
 ];
 const cfFields = command => reference.commands.find(value => value.command === command).options.map(option => {
   if (Object.hasOwn(option, 'default')) {

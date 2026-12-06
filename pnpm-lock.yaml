@@ -221,6 +221,10 @@ snapshots:
 					"specifier": "^19.3.0",
 					"version": "19.3.0",
 				},
+				"arktype": {
+					"specifier": "^3.0.2",
+					"version": "3.0.2",
+				},
 				"entities": {
 					"specifier": "^8.1.0",
 					"version": "8.1.0",
@@ -798,6 +802,7 @@ snapshots:
 				},
 				"arktype": {
 					"specifier": "^2.0.0",
+					"version": "3.0.2",
 					"optional": true,
 				},
 				"ata-validator": {
@@ -2495,6 +2500,11 @@ snapshots:
 		"ansi-regex@6.4.0": {
 			"integrity": "sha512-KzTVk2tCWAHtYrvvvaP8bJKJq2pVinhLcGEQdtLIYPbmNGNyYe8QwNaTUYQp2J7/vIsUKt5QCqAfUkYyG9DkOw==",
 			"engines": {"node": ">=12"},
+		},
+
+		"arktype@3.0.2": {
+			"integrity": "sha512-AQ/8fvx07yNrzS3BH3dPk0zPiK6UsdOy729yOoPKS5M/X6mP0qWIwHznIf7t+AdHhN8Fc8lCHZuocITGRi5l5g==",
+			"hasBin": true,
 		},
 
 		"assertion-error@2.0.1": {
