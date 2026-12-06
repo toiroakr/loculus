@@ -86,3 +86,48 @@ test("string length defaults compose with error configuration", () => {
     l.config({ stringLength: previous.stringLength, customError: previous.customError });
   }
 });
+
+test("built-in counters skip counting when the code unit length already decides the bound", () => {
+  const prototype = Intl.Segmenter.prototype;
+  const segment = prototype.segment;
+  let segments = 0;
+  prototype.segment = function (this: Intl.Segmenter, value: string) { segments++; return segment.call(this, value); };
+  try {
+    const field = (min?: number, max?: number) => l.string({ length: graphemes, min, max });
+    assert.equal(l.parse(field(undefined, 20), "hello"), "hello");
+    assert.equal(l.parse(field(1, 20), "hello"), "hello");
+    assert.ok(l.safeParse(field(6), "hello").issues);
+    assert.equal(segments, 0);
+    assert.equal(l.parse(field(5, 5), "hello"), "hello");
+    assert.equal(segments, 1);
+  } finally {
+    prototype.segment = segment;
+  }
+});
+
+function randomString(random: () => number): string {
+  const parts = ["a", "Z", "\u3042", "\uff71", "😀", "é", "́", "👨‍👩‍👧‍👦", "‍", "🇯🇵", "\ud800", "\udc00", " ", "\n", "\u001b[31m"];
+  let value = "";
+  for (let i = Math.floor(random() * 8); i > 0; i--) value += parts[Math.floor(random() * parts.length)];
+  return value;
+}
+
+test("shortcut counters give the same results as the same counters without bounds", () => {
+  let seed = 12345;
+  const random = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+  const plain = (count: (value: string) => number) => (value: string) => count(value);
+  for (const count of [codePoints, graphemes, utf8Bytes, utf16Bytes, codeUnits, displayWidth]) {
+    const copy = plain(count);
+    for (let i = 0; i < 3000; i++) {
+      const value = randomString(random);
+      const pick = () => random() < 0.3 ? undefined : Math.floor(random() * 30) - 2;
+      const [min, max] = [pick(), pick()];
+      const trim = random() < 0.3;
+      assert.deepEqual(
+        l.safeParse(l.string({ length: count, min, max, trim }), value),
+        l.safeParse(l.string({ length: copy, min, max, trim }), value),
+        `${count.name} ${JSON.stringify(value)} min=${min} max=${max} trim=${trim}`,
+      );
+    }
+  }
+});

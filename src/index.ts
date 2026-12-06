@@ -1,4 +1,4 @@
-import { configuration, type StringLength } from "./config.js";
+import { configuration, lengthBounds, type LengthBounds, type StringLength } from "./config.js";
 import { decimalPattern, isoDatePattern } from "./patterns.js";
 
 export { config, type Config, type StringLength } from "./config.js";
@@ -290,6 +290,41 @@ export function countString(value: string, length: StringLength | undefined = co
   return count;
 }
 
+// Returns 0 when min and max hold, 1 when min fails and 2 when max fails (min wins when both fail,
+// as before). Counting is skipped when the bounds attached to built-in counters already decide.
+// Decisions are phrased as "fails" (count < min, count > max) so that NaN bounds keep passing.
+export function checkStringLength(
+  value: string, length: StringLength | undefined, min: number | undefined, max: number | undefined,
+): 0 | 1 | 2 {
+  length ??= configuration.stringLength;
+  if (!length) {
+    const units = value.length;
+    return min !== undefined && units < min ? 1 : max !== undefined && units > max ? 2 : 0;
+  }
+  let minFails: boolean | undefined = min === undefined ? false : undefined;
+  let maxFails: boolean | undefined = max === undefined ? false : undefined;
+  const bounds = (length as { [lengthBounds]?: LengthBounds })[lengthBounds];
+  if (bounds) {
+    const units = value.length;
+    const low = bounds.perUnitMin * units;
+    const high = bounds.perUnitMax * units;
+    if (min !== undefined) {
+      if (high < min) minFails = true;
+      else if (low >= min || (units > 0 && bounds.nonEmptyMin >= min)) minFails = false;
+    }
+    if (max !== undefined) {
+      if (high <= max) maxFails = false;
+      else if (low > max) maxFails = true;
+    }
+  }
+  if (minFails === undefined || maxFails === undefined) {
+    const count = countString(value, length);
+    minFails ??= count < min!;
+    maxFails ??= count > max!;
+  }
+  return minFails ? 1 : maxFails ? 2 : 0;
+}
+
 export interface StringOptions extends ErrorOptions {
   readonly length?: StringLength;
   readonly min?: number;
@@ -376,11 +411,11 @@ export function string(
       const error = mode === rawMode ? false : options.error;
       if (typeof value !== "string") return typeFail("string", value, "Expected a string", error);
       const output = options.trim ? value.trim() : value;
-      const length = options.min !== undefined || options.max !== undefined
-        ? countString(output, options.length) : 0;
-      if (options.min !== undefined && length < options.min)
+      const state = options.min !== undefined || options.max !== undefined
+        ? checkStringLength(output, options.length, options.min, options.max) : 0;
+      if (state === 1)
         return fieldFail(`Expected at least ${options.min} characters`, value, error, "too_small", { origin: "string", min: options.min, inclusive: true });
-      if (options.max !== undefined && length > options.max)
+      if (state === 2)
         return fieldFail(`Expected at most ${options.max} characters`, value, error, "too_big", { origin: "string", max: options.max, inclusive: true });
       if (options.pattern) {
         const pattern = options.pattern;
