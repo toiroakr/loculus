@@ -1088,12 +1088,12 @@ test('scalar array elements are validated inline and match the ordinary implemen
     "l.array(l.number({default:{null:0}}),{max:4})",
     "l.array(l.boolean({nullable:true}),{min:1})",
     "l.array(l.literal('x'))",
-    "l.array(l.literal(1,2))",
+    "l.array(l.literal([1,2]))",
     "l.array(l.string(),{description:'tags'})",
   ];
   const source=`import * as l from 'loculus';export const factories=[${expressions.map(x=>`()=>${x}`).join(',')}];`;
   const before=await bundle(source,false),after=await bundle(source);
-  assert.match(after.transformed,/let output,issues,i=0,n;/);
+  assert.match(after.transformed,/done:\{const raw=inputs\[i\];pass:/);
   const sparse=new Array(3);sparse[1]='a';
   const inputs:unknown[]=[
     undefined,null,[],'a',['a'],['a','b','c'],['a','z'],['z','a','y'],[''],[' x '],['1','2'],[1,'bad',null],[true,'0',null,undefined],

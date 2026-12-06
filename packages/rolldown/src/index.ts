@@ -557,7 +557,7 @@ export function loculusPlugin(opts: LoculusPluginOptions = {}): Plugin {
             body+='const inputs=Array.isArray(value)?value:[value];';
             const fast=array.inner.literals?.values.some(value=>typeof value!=='string')?undefined:inlineElement(array.inner);
             body+=fast
-              ? `let output,issues,i=0,n;for(;i<(n=inputs.length);i++){if(i===0)output=[];done:{const raw=inputs[i];pass:{let value=raw;${fast}}const result=${validator}(raw);${collectIssues}}}if(issues)return {issues};output??=[];if(output.length!==i)output.length=i;`
+              ? `const output=[];let issues;for(let i=0;i<inputs.length;i++){done:{const raw=inputs[i];pass:{let value=raw;${fast}}const result=${validator}(raw);${collectIssues}}}if(issues)return {issues};`
               : `const output=[];let issues;for(let i=0;i<inputs.length;i++){const result=${validator}(inputs[i]);${collectIssues}}if(issues)return {issues};`;
             if(array.opts.min!==undefined)body+=`if(inputs.length<${emit(array.opts.min)}){${failure(`Expected at least ${array.opts.min} items`, 'too_small', { origin: 'array', min: array.opts.min, inclusive: true })}}`;
             if(array.opts.max!==undefined)body+=`if(inputs.length>${emit(array.opts.max)}){${failure(`Expected at most ${array.opts.max} items`, 'too_big', { origin: 'array', max: array.opts.max, inclusive: true })}}`;
@@ -664,7 +664,7 @@ export function loculusPlugin(opts: LoculusPluginOptions = {}): Plugin {
           }
         };
         select(ast);
-        let generated = `\nimport { checkStringLength as ${countString}, _resolveIssue as ${resolveIssue}, _typeIssue as ${typeIssue}, _rawValidate as ${rawValidate}, config as ${configuration} } from ${JSON.stringify(runtimeModule)};\n`;
+        let generated = `\nimport { _checkStringLength as ${countString}, _resolveIssue as ${resolveIssue}, _typeIssue as ${typeIssue}, _rawValidate as ${rawValidate}, config as ${configuration} } from ${JSON.stringify(runtimeModule)};\n`;
         generated += `function ${resolveResult}(result,input){if(${configuration}().customError===void 0)return result;return result.issues?{issues:result.issues.map(issue=>issue.path?.length?issue:${resolveIssue}(issue,input))}:result;}\n`;
         const decimalPattern = '/^[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?$/';
         if (needsDecimal) generated += `const ${decimal}=${decimalPattern};\n`;

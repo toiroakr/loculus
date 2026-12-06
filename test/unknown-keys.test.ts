@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as l from "../src/index.js";
 
-// Reference semantics: the straightforward own-property lookup. A Set-based lookup was tried and dropped: it slowed Bun by up to 49% on valid input.
+// Reference semantics: declared keys are read with `in`, so inherited values count, and unknown keys come from for...in, which includes inherited enumerable keys. Membership in the declared shape is an own-property lookup.
 function reference(keys: string[], mode: "strict" | "passthrough" | "strip", raw: Record<string, unknown>) {
   const shape = Object.fromEntries(keys.map((key) => [key, true]));
   const output: Record<string, unknown> = {};

@@ -3,8 +3,8 @@ import { lengthBounds, type LengthBounds, type StringLength } from "./config.js"
 
 // Tagging the counters (instead of importing them into index.ts and comparing by identity) keeps
 // string-width and Intl.Segmenter out of bundles that never import "loculus/length".
-function bounded(count: StringLength, bounds: LengthBounds): StringLength {
-  return Object.defineProperty(count, lengthBounds, { value: bounds });
+function bounded(count: StringLength, bounds: Omit<LengthBounds, "owner">): StringLength {
+  return Object.defineProperty(count, lengthBounds, { value: { ...bounds, owner: count } });
 }
 
 export function codeUnits(value: string): number {

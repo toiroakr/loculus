@@ -7,6 +7,8 @@ export interface LengthBounds {
   readonly perUnitMin: number;
   readonly perUnitMax: number;
   readonly nonEmptyMin: number;
+  // A counter that merely inherits this symbol through its prototype must not borrow the bounds.
+  readonly owner: StringLength;
 }
 export interface Config {
   readonly stringLength?: StringLength | undefined;

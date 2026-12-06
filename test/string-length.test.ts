@@ -105,6 +105,39 @@ test("built-in counters skip counting when the code unit length already decides 
   }
 });
 
+test("codePoints and utf8Bytes also skip counting when the code unit length already decides the bound", () => {
+  const encode = TextEncoder.prototype.encode;
+  const iterator = String.prototype[Symbol.iterator];
+  let encodes = 0;
+  let iterations = 0;
+  TextEncoder.prototype.encode = function (this: TextEncoder, value?: string) { encodes++; return encode.call(this, value); };
+  String.prototype[Symbol.iterator] = function (this: string) { iterations++; return iterator.call(this); };
+  try {
+    const bytes = (min?: number, max?: number) => l.string({ length: utf8Bytes, min, max });
+    const points = (min?: number, max?: number) => l.string({ length: codePoints, min, max });
+    assert.equal(l.parse(bytes(1, 20), "hello"), "hello");
+    assert.ok(l.safeParse(bytes(16), "hello").issues);
+    assert.ok(l.safeParse(bytes(undefined, 4), "hello").issues);
+    assert.equal(encodes, 0);
+    assert.equal(l.parse(points(1, 20), "hello"), "hello");
+    assert.ok(l.safeParse(points(6), "hello").issues);
+    assert.equal(iterations, 0);
+    assert.equal(l.parse(bytes(5, 5), "hello"), "hello");
+    assert.equal(encodes, 1);
+    assert.equal(l.parse(points(5, 5), "hello"), "hello");
+    assert.equal(iterations, 1);
+  } finally {
+    TextEncoder.prototype.encode = encode;
+    String.prototype[Symbol.iterator] = iterator;
+  }
+});
+
+test("a counter that only inherits the bounds of a built-in counter is always counted", () => {
+  const custom = Object.setPrototypeOf((value: string) => value.length * 10, graphemes) as typeof graphemes;
+  assert.ok(l.safeParse(l.string({ length: custom, max: 5 }), "ab").issues);
+  assert.equal(l.parse(l.string({ length: custom, min: 20 }), "ab"), "ab");
+});
+
 function randomString(random: () => number): string {
   const parts = ["a", "Z", "\u3042", "\uff71", "😀", "é", "́", "👨‍👩‍👧‍👦", "‍", "🇯🇵", "\ud800", "\udc00", " ", "\n", "\u001b[31m"];
   let value = "";

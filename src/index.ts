@@ -293,7 +293,7 @@ export function countString(value: string, length: StringLength | undefined = co
 // Returns 0 when min and max hold, 1 when min fails and 2 when max fails (min wins when both fail,
 // as before). Counting is skipped when the bounds attached to built-in counters already decide.
 // Decisions are phrased as "fails" (count < min, count > max) so that NaN bounds keep passing.
-export function checkStringLength(
+export function _checkStringLength(
   value: string, length: StringLength | undefined, min: number | undefined, max: number | undefined,
 ): 0 | 1 | 2 {
   length ??= configuration.stringLength;
@@ -304,7 +304,7 @@ export function checkStringLength(
   let minFails: boolean | undefined = min === undefined ? false : undefined;
   let maxFails: boolean | undefined = max === undefined ? false : undefined;
   const bounds = (length as { [lengthBounds]?: LengthBounds })[lengthBounds];
-  if (bounds) {
+  if (bounds?.owner === length) {
     const units = value.length;
     const low = bounds.perUnitMin * units;
     const high = bounds.perUnitMax * units;
@@ -317,7 +317,7 @@ export function checkStringLength(
       else if (low > max) maxFails = true;
     }
   }
-  if (minFails === undefined || maxFails === undefined) {
+  if (!minFails && (minFails === undefined || maxFails === undefined)) {
     const count = countString(value, length);
     minFails ??= count < min!;
     maxFails ??= count > max!;
@@ -412,7 +412,7 @@ export function string(
       if (typeof value !== "string") return typeFail("string", value, "Expected a string", error);
       const output = options.trim ? value.trim() : value;
       const state = options.min !== undefined || options.max !== undefined
-        ? checkStringLength(output, options.length, options.min, options.max) : 0;
+        ? _checkStringLength(output, options.length, options.min, options.max) : 0;
       if (state === 1)
         return fieldFail(`Expected at least ${options.min} characters`, value, error, "too_small", { origin: "string", min: options.min, inclusive: true });
       if (state === 2)
