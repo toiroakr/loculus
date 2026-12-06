@@ -1,6 +1,15 @@
 import type { ErrorCustomization } from "./index.js";
 
 export type StringLength = (value: string) => number;
+// Symbol rather than a string key so that user-supplied counters can never collide with it.
+export const lengthBounds: unique symbol = Symbol("loculus.lengthBounds");
+export interface LengthBounds {
+  readonly perUnitMin: number;
+  readonly perUnitMax: number;
+  readonly nonEmptyMin: number;
+  // A counter that merely inherits this symbol through its prototype must not borrow the bounds.
+  readonly owner: StringLength;
+}
 export interface Config {
   readonly stringLength?: StringLength | undefined;
   readonly customError?: ErrorCustomization | undefined;

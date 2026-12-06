@@ -239,9 +239,11 @@ function generate(spec: ScalarSpec, validator: string, decimal: string, enumMeta
   } else if (kind === 'string') {
     body += `if(typeof value!=="string"){${failure('Expected a string', 'invalid_type', { expected: 'string' }, typeIssue)}}`;
     if (opts.trim) body += 'value=value.trim();';
-    if (opts.min !== undefined || opts.max !== undefined) body += `const length=${countString}(value);`;
-    if (opts.min !== undefined) body += `if(length<${emit(opts.min as number)}){${failure(`Expected at least ${opts.min} characters`, 'too_small', { origin: 'string', min: opts.min as number, inclusive: true })}}`;
-    if (opts.max !== undefined) body += `if(length>${emit(opts.max as number)}){${failure(`Expected at most ${opts.max} characters`, 'too_big', { origin: 'string', max: opts.max as number, inclusive: true })}}`;
+    if (opts.min !== undefined || opts.max !== undefined) {
+      body += `const state=${countString}(value,void 0,${opts.min === undefined ? 'void 0' : emit(opts.min as number)},${opts.max === undefined ? 'void 0' : emit(opts.max as number)});`;
+      if (opts.min !== undefined) body += `if(state===1){${failure(`Expected at least ${opts.min} characters`, 'too_small', { origin: 'string', min: opts.min as number, inclusive: true })}}`;
+      if (opts.max !== undefined) body += `if(state===2){${failure(`Expected at most ${opts.max} characters`, 'too_big', { origin: 'string', max: opts.max as number, inclusive: true })}}`;
+    }
     body += 'return {value};';
   } else if (kind === 'number') {
     body += numericConversion(decimal, typeIssue);
@@ -520,6 +522,25 @@ export function loculusPlugin(opts: LoculusPluginOptions = {}): Plugin {
           }
           return `${label}:{const raw=input[${keyExpression}];let value=raw;${emitted}}`;
         };
+        // Preallocation reuses the loop condition's length read (a separate read is observable on proxies) and trims to the visited count in case length shrank mid-loop.
+        // Failing elements re-run the shared validator instead of inlining its issue construction, so issue content and order cannot drift from the generic path.
+        const collectIssues = `if(result.issues)for(const issue of result.issues)(issues??=[]).push({...issue,path:issue.path?[i,...issue.path]:[i]});else output[i]=result.value;`;
+        const inlineElement = (spec: ScalarSpec): string => {
+          const body = generate(spec, '', decimalFor(spec), enumMeta, typeIssue, countString, [], false).body;
+          const prefix = 'function validate(value){';
+          const src = prefix + body + '}';
+          const parsed = this.parse(src) as unknown as Node;
+          const replacements: { start: number; end: number; value: string }[] = [];
+          walk(parsed, node => {
+            if (node.type !== 'ReturnStatement' || !isNode(node.argument)) return;
+            const value = properties(node.argument)!.value;
+            replacements.push({ start: node.start - prefix.length, end: node.end - prefix.length,
+              value: value ? `{const expression=${src.slice(value.start,value.end)};if("issues" in {}){const result=${resolveResult}({value:expression},raw);${collectIssues}break done;}output[i]=expression;break done;}` : '{break pass;}' });
+          });
+          let emitted = body;
+          for (const replacement of replacements.sort((a,b)=>b.start-a.start)) emitted = emitted.slice(0,replacement.start)+replacement.value+emitted.slice(replacement.end);
+          return emitted;
+        };
         const arrayValidators = new Map<Node,string>();
         const arrayHelpers = new Map<string, {factory:string;validate:string;body:string;options:ArraySpec["opts"]}>();
         const groups: string[] = [];
@@ -534,7 +555,12 @@ export function loculusPlugin(opts: LoculusPluginOptions = {}): Plugin {
             let body='';
             if(array.opts.wrapScalar!==true)body+=`if(!Array.isArray(value)){${failure('Expected an array', 'invalid_type', { expected: 'array' }, typeIssue)}}`;
             body+='const inputs=Array.isArray(value)?value:[value];';
-            body+=`const output=[];let issues;for(let i=0;i<inputs.length;i++){const result=${validator}(inputs[i]);if(result.issues)for(const issue of result.issues)(issues??=[]).push({...issue,path:issue.path?[i,...issue.path]:[i]});else output.push(result.value);}if(issues)return {issues};`;
+            const lengthBounded=array.inner.kind==='string'&&!array.inner.literals&&(array.inner.opts.min!==undefined||array.inner.opts.max!==undefined);
+            const fast=lengthBounded||array.inner.literals?.values.some(value=>typeof value!=='string')?undefined:inlineElement(array.inner);
+            // A failed inline length check falls back to the shared validator, which would invoke a user counter a second time.
+            body+=fast
+              ? `const output=[];let issues;for(let i=0;i<inputs.length;i++){done:{const raw=inputs[i];pass:{let value=raw;${fast}}const result=${validator}(raw);${collectIssues}}}if(issues)return {issues};`
+              : `const output=[];let issues;for(let i=0;i<inputs.length;i++){const result=${validator}(inputs[i]);${collectIssues}}if(issues)return {issues};`;
             if(array.opts.min!==undefined)body+=`if(inputs.length<${emit(array.opts.min)}){${failure(`Expected at least ${array.opts.min} items`, 'too_small', { origin: 'array', min: array.opts.min, inclusive: true })}}`;
             if(array.opts.max!==undefined)body+=`if(inputs.length>${emit(array.opts.max)}){${failure(`Expected at most ${array.opts.max} items`, 'too_big', { origin: 'array', max: array.opts.max, inclusive: true })}}`;
             body+='return {value:output};';
@@ -592,7 +618,7 @@ export function loculusPlugin(opts: LoculusPluginOptions = {}): Plugin {
             }
             const keys = Object.keys(object.fields);
             let unknown = keys.length ? keys.map(key => `key!==${emit(key)}`).join('&&') : 'true';
-            if (object.mode !== 'strip' && keys.length > 8) {
+            if (object.mode !== 'strip' && keys.length > 16) {
               const signature = JSON.stringify(keys);
               let index = objectKeyIndexes.get(signature);
               if (!index) {
@@ -640,7 +666,7 @@ export function loculusPlugin(opts: LoculusPluginOptions = {}): Plugin {
           }
         };
         select(ast);
-        let generated = `\nimport { countString as ${countString}, _resolveIssue as ${resolveIssue}, _typeIssue as ${typeIssue}, _rawValidate as ${rawValidate}, config as ${configuration} } from ${JSON.stringify(runtimeModule)};\n`;
+        let generated = `\nimport { _checkStringLength as ${countString}, _resolveIssue as ${resolveIssue}, _typeIssue as ${typeIssue}, _rawValidate as ${rawValidate}, config as ${configuration} } from ${JSON.stringify(runtimeModule)};\n`;
         generated += `function ${resolveResult}(result,input){if(${configuration}().customError===void 0)return result;return result.issues?{issues:result.issues.map(issue=>issue.path?.length?issue:${resolveIssue}(issue,input))}:result;}\n`;
         const decimalPattern = '/^[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?$/';
         if (needsDecimal) generated += `const ${decimal}=${decimalPattern};\n`;

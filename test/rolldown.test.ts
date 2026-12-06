@@ -1073,3 +1073,105 @@ test('generated strings keep length settings isolated between configured runtime
     assert.deepEqual(generated.exports.mixed['~standard'].validate(input).issues.map((issue: l.Issue) => issue.message), [left ? 'Second' : 'First']);
   }
 });
+
+test('scalar array elements are validated inline and match the ordinary implementation', async () => {
+  const expressions=[
+    "l.array(l.literal(['a','b','c'] as const))",
+    "l.array(l.literal(['a','b','c'] as const),{min:1,max:3})",
+    "l.array(l.literal(['a','b','c'] as const),{wrapScalar:true})",
+    "l.array(l.literal(['a','b'] as const,{optional:true}))",
+    "l.array(l.literal(['a','b'] as const,{nullable:true}))",
+    "l.array(l.literal(['a','b'] as const,{default:{undefined:'a'}}),{max:2})",
+    "l.array(l.string({trim:true,min:1}))",
+    "l.array(l.string({default:{nullish:'x'}}),{wrapScalar:true,min:2})",
+    "l.array(l.number({integer:true,gte:1,optional:true}))",
+    "l.array(l.number({default:{null:0}}),{max:4})",
+    "l.array(l.boolean({nullable:true}),{min:1})",
+    "l.array(l.literal('x'))",
+    "l.array(l.literal([1,2]))",
+    "l.array(l.string(),{description:'tags'})",
+  ];
+  const source=`import * as l from 'loculus';export const factories=[${expressions.map(x=>`()=>${x}`).join(',')}];`;
+  const before=await bundle(source,false),after=await bundle(source);
+  assert.match(after.transformed,/done:\{const raw=inputs\[i\];pass:/);
+  const sparse=new Array(3);sparse[1]='a';
+  const inputs:unknown[]=[
+    undefined,null,[],'a',['a'],['a','b','c'],['a','z'],['z','a','y'],[''],[' x '],['1','2'],[1,'bad',null],[true,'0',null,undefined],
+    ['a',null,'b'],['a',undefined],[1,2,3,4,5],['a','b','c','d'],sparse,[0.5,'2',-1],[{}],false,42,[['a']],
+  ];
+  for(let i=0;i<expressions.length;i++){
+    const a=before.exports.factories[i](),b=after.exports.factories[i]();
+    for(const value of inputs)assert.deepEqual(b['~standard'].validate(value),a['~standard'].validate(value),`${expressions[i]} ${JSON.stringify(value)}`);
+  }
+});
+
+test('inline array elements keep issue order, paths and custom error handling', async () => {
+  const source=`import * as l from 'loculus';export const create=()=>l.array(l.number({integer:true,gte:1}),{error:'custom'});
+    export const plain=()=>l.array(l.literal(['a','b'] as const),{wrapScalar:true});`;
+  const before=await bundle(source,false),after=await bundle(source);
+  for(const name of ['create','plain'])for(const value of [['x',2,'y',0],[1,2],['a','q','b','r'],'q'])
+    assert.deepEqual(after.exports[name]()['~standard'].validate(value),before.exports[name]()['~standard'].validate(value),`${name} ${JSON.stringify(value)}`);
+  const issues=after.exports.create()['~standard'].validate(['x',2,'y']).issues;
+  assert.deepEqual(issues.map((issue:{path:unknown[]})=>issue.path),[[0],[2]]);
+});
+
+test('inline array output matches the ordinary result when the input shrinks while being read', async () => {
+  const source=`import * as l from 'loculus';export const create=()=>l.array(l.literal(['a','b','c'] as const));`;
+  const before=await bundle(source,false),after=await bundle(source);
+  const run=(built:typeof before)=>{
+    const raw=['a','b','c','a'];
+    const input=new Proxy(raw,{get(target,key,receiver){if(key==='0')target.length=2;return Reflect.get(target,key,receiver);}});
+    return built.exports.create()['~standard'].validate(input);
+  };
+  assert.deepEqual(run(after),run(before));
+});
+
+test('inline array output matches the ordinary result when the input reports a fractional length', async () => {
+  const source=`import * as l from 'loculus';export const create=()=>l.array(l.literal(['a','b','c'] as const));`;
+  const before=await bundle(source,false),after=await bundle(source);
+  const run=(built:typeof before)=>{
+    const input=new Proxy(['a','b','c'],{get(target,key,receiver){return key==='length'?2.5:Reflect.get(target,key,receiver);}});
+    return built.exports.create()['~standard'].validate(input);
+  };
+  assert.deepEqual(run(after),run(before));
+});
+
+test('inline array strings invoke a bounded length counter once, like the ordinary implementation', async () => {
+  const source=`import * as l from 'loculus';export const config=l.config;export const create=()=>l.array(l.string({min:1}));`;
+  const before=await bundle(source,false),after=await bundle(source);
+  const run=(built:typeof before)=>{
+    let calls=0;
+    built.exports.config({stringLength:()=>++calls===1?0:2});
+    try{return {result:built.exports.create()['~standard'].validate(['x']),calls};}
+    finally{built.exports.config({stringLength:undefined});}
+  };
+  assert.deepEqual(run(after),run(before));
+});
+
+test('generated unknown-key checks match runtime validators at every key count and mode', async () => {
+  for (const count of [0, 1, 5, 8, 9, 12, 16, 17, 20]) {
+    const keys = Array.from({ length: count }, (_, i) => `k${i}`);
+    for (const mode of ['strip', 'strict', 'passthrough'] as const) {
+      const fields = keys.map(key => `${key}:l.number({optional:true})`).join(',');
+      const source = `import * as l from 'loculus';export const create=()=>l.object({${fields}${count ? ',' : ''}['__proto__']:l.string({optional:true})},{unknownKeys:'${mode}'});`;
+      const before = await bundle(source, false);
+      const after = await bundle(source);
+      assert.match(after.transformed, /function __loculus_/);
+      const base = Object.fromEntries(keys.map(key => [key, 1]));
+      const ownProto = JSON.parse('{"__proto__":"x"}');
+      const inherited = Object.assign(Object.create({ inherited: 1, [keys[0] ?? 'a']: 2 }), base);
+      const inputs = [
+        base, {}, { ...base, extra: 1 }, { extra: 1, ...base }, { ...base, extra1: 1, extra2: 2 }, { extra2: 2, ...base, extra1: 1 },
+        { ...base, constructor: 1, toString: 2 }, { ...base, [`${keys[0] ?? 'a'}x`]: 1 },
+        inherited, Object.assign(Object.create({ inherited: 1 }), { extra: 1 }),
+        Object.assign(ownProto, base), JSON.parse('{"__proto__":{"x":1},"extra":2}'),
+      ];
+      for (const input of inputs) {
+        const expected = before.exports.create()['~standard'].validate(input);
+        const actual = after.exports.create()['~standard'].validate(input);
+        assert.deepEqual(actual, expected, `${mode} ${count}`);
+        if (actual.value) assert.deepEqual(Object.keys(actual.value), Object.keys(expected.value), `${mode} ${count} key order`);
+      }
+    }
+  }
+});

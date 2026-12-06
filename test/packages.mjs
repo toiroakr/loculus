@@ -38,7 +38,7 @@ try {
   assert.equal(runtime.name, 'loculus');
   assert.ok(runtime.files.some(file => file.path === 'THIRD_PARTY_NOTICES'));
   assert.equal(plugin.name, '@loculus/rolldown');
-  assert.deepEqual(runtime.files.filter(file => file.path.startsWith('dist/') && !/^dist\/(?:patterns-.+\.js|index-.+\.d\.ts)$/.test(file.path)).map(file => file.path).sort(), [
+  assert.deepEqual(runtime.files.filter(file => file.path.startsWith('dist/') && !/^dist\/(?:patterns-.+\.js|config-.+\.js|index-.+\.d\.ts)$/.test(file.path)).map(file => file.path).sort(), [
     'dist/index.d.ts', 'dist/index.js', 'dist/json-schema.d.ts', 'dist/json-schema.js', 'dist/length.d.ts', 'dist/length.js',
   ]);
   assert.deepEqual(plugin.files.filter(file => file.path.startsWith('dist/')).map(file => file.path).sort(), ['dist/index.d.ts', 'dist/index.js']);
