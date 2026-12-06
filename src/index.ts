@@ -282,6 +282,32 @@ function configuredField<I, O>(
   return customize ? errorField(meta, validate) : field(meta, validate);
 }
 
+// Plain assignments: the conditional-spread form of these objects made constrained schemas about 2x slower to construct.
+function stringOptionsOf(options: StringOptions): NonNullable<Meta["stringOptions"]> {
+  const result: { min?: number; max?: number; length?: StringLength; pattern?: RegExp; trim?: true } = {};
+  if (options.min !== undefined) result.min = options.min;
+  if (options.max !== undefined) result.max = options.max;
+  if (options.length) result.length = options.length;
+  if (options.pattern) result.pattern = options.pattern;
+  if (options.trim) result.trim = true;
+  return result;
+}
+function numberOptionsOf(options: NumberOptions): NonNullable<Meta["numberOptions"]> {
+  const result: { gt?: number; gte?: number; lt?: number; lte?: number; integer?: true } = {};
+  if (options.gt !== undefined) result.gt = options.gt;
+  if (options.gte !== undefined) result.gte = options.gte;
+  if (options.lt !== undefined) result.lt = options.lt;
+  if (options.lte !== undefined) result.lte = options.lte;
+  if (options.integer) result.integer = true;
+  return result;
+}
+function arrayOptionsOf(options: ArrayOptions): NonNullable<Meta["arrayOptions"]> {
+  const result: { min?: number; max?: number; wrapScalar?: true } = {};
+  if (options.min !== undefined) result.min = options.min;
+  if (options.max !== undefined) result.max = options.max;
+  if (options.wrapScalar) result.wrapScalar = true;
+  return result;
+}
 export function countString(value: string, length: StringLength | undefined = configuration.stringLength): number {
   if (!length) return value.length;
   const count = length(value);
@@ -392,18 +418,9 @@ export function string(
 ): Field<any, any, boolean> {
   if (options !== emptyOptions) options = { ...options };
   return configuredField<string, string>(
-    {
-      kind: "string", description: options.description,
-      ...(options.min !== undefined || options.max !== undefined || options.length || options.pattern || options.trim ? {
-        stringOptions: {
-          ...(options.min === undefined ? {} : { min: options.min }),
-          ...(options.max === undefined ? {} : { max: options.max }),
-          ...(options.length ? { length: options.length } : {}),
-          ...(options.pattern ? { pattern: options.pattern } : {}),
-          ...(options.trim ? { trim: true } : {}),
-        },
-      } : {}),
-    },
+    options.min !== undefined || options.max !== undefined || options.length || options.pattern || options.trim
+      ? { kind: "string", description: options.description, stringOptions: stringOptionsOf(options) }
+      : { kind: "string", description: options.description },
     options,
     !options.trim && options.min === undefined && options.max === undefined && !options.pattern && options.error === undefined
       ? validateString
@@ -453,18 +470,9 @@ export function number(
 ): Field<any, any, boolean> {
   if (options !== emptyOptions) options = { ...options };
   return configuredField<string | number, number>(
-    {
-      kind: "number", description: options.description,
-      ...(options.gt !== undefined || options.gte !== undefined || options.lt !== undefined || options.lte !== undefined || options.integer ? {
-        numberOptions: {
-          ...(options.gt === undefined ? {} : { gt: options.gt }),
-          ...(options.gte === undefined ? {} : { gte: options.gte }),
-          ...(options.lt === undefined ? {} : { lt: options.lt }),
-          ...(options.lte === undefined ? {} : { lte: options.lte }),
-          ...(options.integer ? { integer: true } : {}),
-        },
-      } : {}),
-    },
+    options.gt !== undefined || options.gte !== undefined || options.lt !== undefined || options.lte !== undefined || options.integer
+      ? { kind: "number", description: options.description, numberOptions: numberOptionsOf(options) }
+      : { kind: "number", description: options.description },
     options,
     (value, mode) => {
       const error = mode === rawMode ? false : options.error;
@@ -709,17 +717,9 @@ export function array<I, O>(
   if (options !== emptyOptions) options = { ...options };
   const innerValidate = s["~standard"].validate;
   return configuredField<I | readonly I[], O[]>(
-    {
-      kind: "array", inner: s, enumValues: s.meta.enumValues, ...(s.meta.literalValues ? { literalValues: s.meta.literalValues } : {}),
-      description: options.description,
-      ...(options.min !== undefined || options.max !== undefined || options.wrapScalar ? {
-        arrayOptions: {
-          ...(options.min === undefined ? {} : { min: options.min }),
-          ...(options.max === undefined ? {} : { max: options.max }),
-          ...(options.wrapScalar ? { wrapScalar: true } : {}),
-        },
-      } : {}),
-    },
+    options.min !== undefined || options.max !== undefined || options.wrapScalar
+      ? { kind: "array", inner: s, enumValues: s.meta.enumValues, ...(s.meta.literalValues ? { literalValues: s.meta.literalValues } : {}), description: options.description, arrayOptions: arrayOptionsOf(options) }
+      : { kind: "array", inner: s, enumValues: s.meta.enumValues, ...(s.meta.literalValues ? { literalValues: s.meta.literalValues } : {}), description: options.description },
     options,
     (value, mode) => {
       const error = mode === rawMode ? false : options.error;
