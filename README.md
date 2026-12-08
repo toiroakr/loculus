@@ -469,3 +469,5 @@ options to replay the minimized counterexample.
 Library changes use `pnpm changeset`. After merge, the release workflow creates a
 version PR; merging it publishes to npm through trusted publishing. See the
 [release guide](docs/releasing.md) for initial GitHub App and npm setup.
+
+Additional generated properties cover nested schema coercion, unknown keys, discriminators, issue paths, transforms, unflattening styles, string lengths, and JSON Schema conversion. They run as part of the normal test suite.
