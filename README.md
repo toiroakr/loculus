@@ -456,6 +456,14 @@ pipeline. See [benchmark CI](bench/ci/README.md) for the protocol, reporting
 permissions, and limitations of comparisons across CI machines. Performance
 results apply only to the measured inputs, build settings, and runtimes.
 
+## Property tests
+
+`pnpm test` includes fast-check properties for dotted schemas, numeric bounds,
+Unicode string bounds, and array conversion, with 300 generated cases per property.
+Run them alone with `node --import tsx --test test/properties.test.ts`.
+On failure, add the reported `seed` and `path` to the property's `fc.assert`
+options to replay the minimized counterexample.
+
 ## Releases
 
 Library changes use `pnpm changeset`. After merge, the release workflow creates a
